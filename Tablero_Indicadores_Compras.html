@@ -763,7 +763,6 @@ footer strong { color: rgba(255,255,255,0.8); }
       <div class="card-sub">Seguimiento del flujo de compras aprobadas frente a las ventas (COP Millones) — el % Compras / Ventas de cada mes aparece en la parte superior</div>
       <div class="prov-conc-kpis" id="oc-ventas-kpis"></div>
       <div class="chart-wrap" style="height:280px"><canvas id="ch-oc-mensual"></canvas></div>
-      <div class="card-note" id="note-oc-ventas">ⓘ % Compras / Ventas: –</div>
       <div class="card-note" id="note-oc-mensual" style="display:none">ⓘ Las órdenes de compra no se desagregan por proveedor/ítem en este tablero.</div>
     </div>
   </div>
@@ -2906,10 +2905,7 @@ function renderOcMensual() {
   document.getElementById('oc-ventas-kpis').innerHTML = `
     <div class="prov-conc-kpi"><div class="lbl">Total OC emitidas · ${periodoKpi}</div><div class="val" style="color:${COLORS.blue}">${fmt(totOC)}</div><div class="sub">Valor de órdenes de compra emitidas</div></div>
     <div class="prov-conc-kpi"><div class="lbl">Total ventas · ${periodoKpi}</div><div class="val" style="color:#9A8640">${fmt(totV)}</div><div class="sub">Ventas totales de la compañía</div></div>
-    <div class="prov-conc-kpi"><div class="lbl">% Compras / Ventas</div><div class="val">${totPct.toFixed(1)}%</div><div class="sub">Las OC emitidas equivalen al ${totPct.toFixed(1)}% de las ventas</div></div>`;
-  document.getElementById('note-oc-ventas').textContent =
-    `ⓘ % Compras / Ventas: ${totPct.toFixed(1)}% — ${fmt(totOC)} en OC emitidas sobre ${fmt(totV)} en ventas en el período mostrado` +
-    (filterBodegas.length ? '. Las OC no se desagregan por bodega: se comparan contra las ventas totales.' : '.');
+    <div class="prov-conc-kpi"><div class="lbl">% Compras / Ventas</div><div class="val">${totPct.toFixed(1)}%</div><div class="sub">Las OC emitidas equivalen al ${totPct.toFixed(1)}% de las ventas${filterBodegas.length ? ' (ventas totales: las OC no se separan por bodega)' : ''}</div></div>`;
   // Con 1-2 meses una línea no se lee (quedan puntos sueltos): se muestran barras OC vs Ventas en una sola escala.
   const pocos = dLbl.length <= 2;
   const tooltip = { ...TOOLTIP_BASE, footerColor: COLORS.wine, footerFont: { family: 'Lato', weight: '700', size: 11 }, callbacks: {
