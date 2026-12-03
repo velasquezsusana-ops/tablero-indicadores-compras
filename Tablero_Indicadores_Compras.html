@@ -760,8 +760,9 @@ footer strong { color: rgba(255,255,255,0.8); }
   <div class="chart-grid-1">
     <div class="chart-card">
       <div class="card-title">3. Valor de Órdenes de Compra Emitidas vs. Ventas por Mes</div>
-      <div class="card-sub">Compras aprobadas (OC emitidas) frente a ventas (COP Millones); el % que representan las compras sobre las ventas aparece al pasar el mouse y en el total</div>
-      <div class="chart-wrap" style="height:300px"><canvas id="ch-oc-mensual"></canvas></div>
+      <div class="card-sub">Seguimiento del flujo de compras aprobadas frente a las ventas (COP Millones) — el % Compras / Ventas de cada mes aparece en la parte superior</div>
+      <div class="prov-conc-kpis" id="oc-ventas-kpis"></div>
+      <div class="chart-wrap" style="height:280px"><canvas id="ch-oc-mensual"></canvas></div>
       <div class="card-note" id="note-oc-ventas">ⓘ % Compras / Ventas: –</div>
       <div class="card-note" id="note-oc-mensual" style="display:none">ⓘ Las órdenes de compra no se desagregan por proveedor/ítem en este tablero.</div>
     </div>
@@ -2901,26 +2902,57 @@ function renderOcMensual() {
   const totOC = oc.reduce((a, b) => a + (b || 0), 0);
   const totV = ventas.reduce((a, b) => a + (b || 0), 0);
   const totPct = totV ? totOC / totV * 100 : 0;
+  const periodoKpi = [filterAnios.length ? 'Año ' + anioLabel() : '', filterMeses.length ? mesLabel() : ''].filter(Boolean).join(' · ') || 'Todo el período';
+  document.getElementById('oc-ventas-kpis').innerHTML = `
+    <div class="prov-conc-kpi"><div class="lbl">Total OC emitidas · ${periodoKpi}</div><div class="val" style="color:${COLORS.blue}">${fmt(totOC)}</div><div class="sub">Valor de órdenes de compra emitidas</div></div>
+    <div class="prov-conc-kpi"><div class="lbl">Total ventas · ${periodoKpi}</div><div class="val" style="color:#9A8640">${fmt(totV)}</div><div class="sub">Ventas totales de la compañía</div></div>
+    <div class="prov-conc-kpi"><div class="lbl">% Compras / Ventas</div><div class="val">${totPct.toFixed(1)}%</div><div class="sub">Las OC emitidas equivalen al ${totPct.toFixed(1)}% de las ventas</div></div>`;
   document.getElementById('note-oc-ventas').textContent =
     `ⓘ % Compras / Ventas: ${totPct.toFixed(1)}% — ${fmt(totOC)} en OC emitidas sobre ${fmt(totV)} en ventas en el período mostrado` +
     (filterBodegas.length ? '. Las OC no se desagregan por bodega: se comparan contra las ventas totales.' : '.');
+  // Con 1-2 meses una línea no se lee (quedan puntos sueltos): se muestran barras OC vs Ventas en una sola escala.
+  const pocos = dLbl.length <= 2;
+  const tooltip = { ...TOOLTIP_BASE, footerColor: COLORS.wine, footerFont: { family: 'Lato', weight: '700', size: 11 }, callbacks: {
+    label: c => ' ' + c.dataset.label.replace(/ \(M COP\).*/, '') + ': ' + fmt(c.raw),
+    footer: items => { const v = pct[items[0].dataIndex]; return '% Compras / Ventas: ' + (v != null ? v.toFixed(1) + '%' : '–'); } } };
+  // Escribe el % Compras / Ventas de cada mes en la parte de arriba de la gráfica (visible sin pasar el mouse)
+  const pctLabels = { id: 'pctLabels', afterDatasetsDraw(chart) {
+    const { ctx, chartArea, scales: { x } } = chart;
+    ctx.save(); ctx.font = "700 10px Lato"; ctx.fillStyle = COLORS.wine; ctx.textAlign = 'center'; ctx.textBaseline = 'bottom';
+    pct.forEach((v, i) => { if (v != null) ctx.fillText(v.toFixed(1) + '%', x.getPixelForValue(i), chartArea.top - 4); });
+    ctx.restore(); } };
+  const layout = { padding: { top: 18 } };
+  if (pocos) {
+    charts['ch-oc-mensual'] = new Chart(document.getElementById('ch-oc-mensual'), {
+      type: 'bar',
+      data: { labels: dLbl, datasets: [
+        { label: 'Valor OC emitidas (M COP)', data: oc, backgroundColor: COLORS.blue, borderRadius: 4, maxBarThickness: 90 },
+        { label: 'Ventas (M COP)', data: ventas, backgroundColor: COLORS.gold, borderRadius: 4, maxBarThickness: 90 }
+      ] },
+      options: { ...baseOpts, layout, interaction: { mode: 'index', intersect: false }, plugins: { ...baseOpts.plugins, legend: { ...baseOpts.plugins.legend, position: 'bottom' }, tooltip },
+        scales: { ...baseOpts.scales, y: { ...baseOpts.scales.y, beginAtZero: true } } },
+      plugins: [pctLabels]
+    });
+    return;
+  }
+  // Varios meses: misma línea de OC de siempre (escala izquierda) y Ventas en escala propia a la derecha,
+  // para que la línea de OC no quede aplastada por el tamaño de las ventas.
   charts['ch-oc-mensual'] = new Chart(document.getElementById('ch-oc-mensual'), {
     type: 'line',
     data: { labels: dLbl, datasets: [
       { label: 'Valor OC emitidas (M COP)', data: oc, yAxisID: 'y',
         borderColor: COLORS.blue, backgroundColor: 'rgba(75,110,138,.1)', tension: .3, fill: true,
         pointRadius: pointHighlight() },
-      { label: 'Ventas (M COP)', data: ventas, yAxisID: 'y',
-        borderColor: COLORS.gold, backgroundColor: COLORS.gold, tension: .3, fill: false, borderWidth: 2.5,
+      { label: 'Ventas (M COP) — eje derecho', data: ventas, yAxisID: 'y1',
+        borderColor: COLORS.gold, backgroundColor: COLORS.gold, tension: .3, fill: false, borderWidth: 2,
         pointRadius: pointHighlight() }
     ] },
-    options: { ...baseOpts, interaction: { mode: 'index', intersect: false },
-      plugins: { ...baseOpts.plugins,
-        tooltip: { ...TOOLTIP_BASE, callbacks: {
-          label: c => ' ' + c.dataset.label.replace(' (M COP)', '') + ': ' + fmt(c.raw),
-          footer: items => { const v = pct[items[0].dataIndex]; return '% Compras / Ventas: ' + (v != null ? v.toFixed(1) + '%' : '–'); } } } },
+    plugins: [pctLabels],
+    options: { ...baseOpts, layout, interaction: { mode: 'index', intersect: false },
+      plugins: { ...baseOpts.plugins, legend: { ...baseOpts.plugins.legend, position: 'bottom' }, tooltip },
       scales: { ...baseOpts.scales,
-        y: { ...baseOpts.scales.y, ticks: { ...baseOpts.scales.y.ticks, callback: v => '$' + v.toLocaleString('es-CO') + 'M' } } } }
+        y1: { position: 'right', grid: { drawOnChartArea: false },
+          ticks: { ...baseOpts.scales.y.ticks, color: '#9A8640' } } } }
   });
 }
 
