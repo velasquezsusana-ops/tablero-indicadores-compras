@@ -759,9 +759,10 @@ footer strong { color: rgba(255,255,255,0.8); }
   <h2 class="section-title">Indicador 3 — Evolución del Gasto</h2>
   <div class="chart-grid-1">
     <div class="chart-card">
-      <div class="card-title">3. Valor de Órdenes de Compra Emitidas por Mes</div>
-      <div class="card-sub">Seguimiento del flujo de compras aprobadas (COP Millones)</div>
-      <div class="chart-wrap" style="height:260px"><canvas id="ch-oc-mensual"></canvas></div>
+      <div class="card-title">3. Valor de Órdenes de Compra Emitidas vs. Ventas por Mes</div>
+      <div class="card-sub">Compras aprobadas (OC emitidas) frente a ventas (COP Millones); el % que representan las compras sobre las ventas aparece al pasar el mouse y en el total</div>
+      <div class="chart-wrap" style="height:300px"><canvas id="ch-oc-mensual"></canvas></div>
+      <div class="card-note" id="note-oc-ventas">ⓘ % Compras / Ventas: –</div>
       <div class="card-note" id="note-oc-mensual" style="display:none">ⓘ Las órdenes de compra no se desagregan por proveedor/ítem en este tablero.</div>
     </div>
   </div>
@@ -2893,13 +2894,33 @@ function renderOcMensual() {
   destroyChart('ch-oc-mensual');
   const dLbl = displayMonthsLbl();
   document.getElementById('note-oc-mensual').style.display = getContext() ? 'block' : 'none';
+  const oc = displaySeries(Object.values(D.monthlyOC));
+  // Ventas totales de la compañía (las OC no se desagregan por bodega, así que se comparan contra el total)
+  const ventas = displaySeries(VENTAS_DATA.monthly);
+  const pct = oc.map((c, i) => ventas[i] ? +(c / ventas[i] * 100).toFixed(1) : null);
+  const totOC = oc.reduce((a, b) => a + (b || 0), 0);
+  const totV = ventas.reduce((a, b) => a + (b || 0), 0);
+  const totPct = totV ? totOC / totV * 100 : 0;
+  document.getElementById('note-oc-ventas').textContent =
+    `ⓘ % Compras / Ventas: ${totPct.toFixed(1)}% — ${fmt(totOC)} en OC emitidas sobre ${fmt(totV)} en ventas en el período mostrado` +
+    (filterBodegas.length ? '. Las OC no se desagregan por bodega: se comparan contra las ventas totales.' : '.');
   charts['ch-oc-mensual'] = new Chart(document.getElementById('ch-oc-mensual'), {
     type: 'line',
-    data: { labels: dLbl, datasets: [{ label: 'Valor OC emitidas (M COP)', data: displaySeries(Object.values(D.monthlyOC)),
-      borderColor: COLORS.blue, backgroundColor: 'rgba(75,110,138,.1)', tension: .3, fill: true,
-      pointRadius: pointHighlight() }] },
-    options: { ...baseOpts, plugins: { ...baseOpts.plugins,
-      tooltip: { ...TOOLTIP_BASE, callbacks: { label: c => fmt(c.raw) } } } }
+    data: { labels: dLbl, datasets: [
+      { label: 'Valor OC emitidas (M COP)', data: oc, yAxisID: 'y',
+        borderColor: COLORS.blue, backgroundColor: 'rgba(75,110,138,.1)', tension: .3, fill: true,
+        pointRadius: pointHighlight() },
+      { label: 'Ventas (M COP)', data: ventas, yAxisID: 'y',
+        borderColor: COLORS.gold, backgroundColor: COLORS.gold, tension: .3, fill: false, borderWidth: 2.5,
+        pointRadius: pointHighlight() }
+    ] },
+    options: { ...baseOpts, interaction: { mode: 'index', intersect: false },
+      plugins: { ...baseOpts.plugins,
+        tooltip: { ...TOOLTIP_BASE, callbacks: {
+          label: c => ' ' + c.dataset.label.replace(' (M COP)', '') + ': ' + fmt(c.raw),
+          footer: items => { const v = pct[items[0].dataIndex]; return '% Compras / Ventas: ' + (v != null ? v.toFixed(1) + '%' : '–'); } } } },
+      scales: { ...baseOpts.scales,
+        y: { ...baseOpts.scales.y, ticks: { ...baseOpts.scales.y.ticks, callback: v => '$' + v.toLocaleString('es-CO') + 'M' } } } }
   });
 }
 
