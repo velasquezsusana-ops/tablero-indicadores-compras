@@ -1,11 +1,11 @@
-# Embebe en el tablero las Novedades de Calidad del formulario de hallazgos PT-MP y el costo promedio por item.
-# Misma logica que novParseHallazgos / novParseCostoPromedio del tablero:
+# Embebe en el tablero las Novedades de Calidad del formulario de hallazgos PT-MP.
+# Misma logica que novParseHallazgos del tablero:
 #  - del historico (NOVEDADES_DATA ya embebido) se dejan solo las fechas <= CORTE (2026-12-06);
 #  - de los hallazgos solo fechas > CORTE; se reemplazan los hallazgos embebidos dentro del rango Desde-Hasta del archivo.
-# Uso: python -I scripts/build_novedades_hallazgos.py <hallazgos.xlsx> <costo promedio.xlsx> <tablero.html> [novedades_extract.json]
-# (el 4o argumento, opcional, reemplaza el historico embebido por el que genera scripts/extract_novedades.py)
+# Uso: python -I scripts/build_novedades_hallazgos.py <hallazgos.xlsx> <tablero.html> [novedades_extract.json]
+# (el 3er argumento, opcional, reemplaza el historico embebido por el que genera scripts/extract_novedades.py)
 import sys, json, re, unicodedata, datetime, openpyxl
-hall_xlsx, costo_xlsx, html = sys.argv[1:4]
+hall_xlsx, html = sys.argv[1:3]
 CORTE = "2026-12-06"
 
 def norm(s):
@@ -80,35 +80,12 @@ for x in new:
     if not desde or x[0] < desde: desde = x[0]
     if not hasta or x[0] > hasta: hasta = x[0]
 
-# ── costo promedio ──
-wb = openpyxl.load_workbook(costo_xlsx, read_only=True, data_only=True)
-costo = []
-for ws in wb.worksheets:
-    rs = [list(r) for r in ws.iter_rows(values_only=True)]
-    hi = next((i for i, r in enumerate(rs[:15]) if "item resumen" in [norm(c) for c in r] and "promedio" in [norm(c) for c in r]), -1)
-    if hi < 0: continue
-    Hc = [norm(c) for c in rs[hi]]
-    cIt, cPr = Hc.index("item resumen"), Hc.index("promedio")
-    cUM = next(i for i, x in enumerate(Hc) if x in ("u.m.", "u.m", "um"))
-    vistos = set()
-    for r in rs[hi+1:]:
-        if r[cUM] is None or not str(r[cUM]).strip(): continue
-        t = str(r[cIt] or "").strip()
-        m = re.match(r"^([A-Za-z]{2}\d{3,5})\s+(.*)$", t)
-        cod, desc = (m[1].upper(), m[2].strip()) if m else (t, t)
-        try: pr = float(r[cPr])
-        except (TypeError, ValueError): continue
-        if not cod or cod in vistos: continue
-        vistos.add(cod)
-        costo.append([cod, desc, str(r[cUM]).strip(), round(pr, 4), 1 if re.search(r"\(\s*inactiv", desc, re.I) else 0])
-    break
-
 # ── escribir en el tablero ──
 c = open(html, encoding="utf-8").read()
 i = c.find("var NOVEDADES_DATA="); j = c.find("\n", i)
 old = json.loads(c[i+19:j].rstrip()[:-1])
-if len(sys.argv) > 4:  # historico nuevo: salida de scripts/extract_novedades.py (novedades_extract.json)
-    old = [d for d in old if len(d) > 10 and d[10] == "H"] + json.load(open(sys.argv[4], encoding="utf-8"))
+if len(sys.argv) > 3:  # historico nuevo: salida de scripts/extract_novedades.py (novedades_extract.json)
+    old = [d for d in old if len(d) > 10 and d[10] == "H"] + json.load(open(sys.argv[3], encoding="utf-8"))
 hist = [d for d in old if not (len(d) > 10 and d[10] == "H") and d[0] and d[0] <= CORTE]
 oldH = [d for d in old if len(d) > 10 and d[10] == "H" and d[0] > CORTE and not (desde <= d[0] <= hasta)]
 porcod = {}
@@ -120,9 +97,6 @@ allrows = sorted(hist + list(porcod.values()) + sincod, key=lambda d: d[0])
 for d in allrows:
     if len(d) > 8: d[8] = None  # la semana la calcula el navegador
 c = c[:i] + "var NOVEDADES_DATA=" + json.dumps(allrows, ensure_ascii=False, separators=(",", ":")) + ";" + c[j:]
-i = c.find("var COSTO_PROMEDIO_DATA="); j = c.find("\n", i)
-if i < 0: raise SystemExit("No se encontro COSTO_PROMEDIO_DATA en el tablero")
-c = c[:i] + "var COSTO_PROMEDIO_DATA=" + json.dumps(costo, ensure_ascii=False, separators=(",", ":")) + ";" + c[j:]
 open(html, "w", encoding="utf-8").write(c)
-print("historico (<= %s): %d | hallazgos nuevos %d (%s a %s) | hallazgos conservados %d | total %d | items costo %d"
-      % (CORTE, len(hist), len(new), desde, hasta, len(oldH), len(allrows), len(costo)))
+print("historico (<= %s): %d | hallazgos nuevos %d (%s a %s) | hallazgos conservados %d | total %d"
+      % (CORTE, len(hist), len(new), desde, hasta, len(oldH), len(allrows)))
