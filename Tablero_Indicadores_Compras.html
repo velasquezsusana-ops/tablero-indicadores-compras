@@ -771,13 +771,19 @@ footer strong { color: rgba(255,255,255,0.8); }
       <div class="card-title">Compras sin OC</div>
       <div class="card-sub">Entradas del Histórico de compras que no tienen orden de compra (columna "Docto. orden" vacía), sin devoluciones · valor neto. Respeta los filtros de año, mes, bodega, proveedor e ítem.</div>
       <div class="prov-conc-kpis" id="sinoc-kpis"></div>
-      <div style="display:grid;grid-template-columns:minmax(260px,1fr) 2.4fr;gap:1rem;align-items:start">
-        <div style="overflow-x:auto"><table class="data-table">
-          <thead><tr><th>Mes</th><th class="num">Compras totales</th><th class="num">Sin OC</th><th class="num">% sin OC</th></tr></thead>
-          <tbody id="sinoc-mes-tbody"></tbody></table></div>
-        <div style="overflow-x:auto"><table class="data-table">
-          <thead><tr><th>Proveedor</th><th>Ítem</th><th class="num"># Entradas</th><th class="num">Meses</th><th class="num">Valor sin OC</th><th class="num">% del total sin OC</th></tr></thead>
-          <tbody id="sinoc-det-tbody"></tbody></table></div>
+      <div style="display:flex;flex-direction:column;gap:1.25rem;margin-top:1rem">
+        <div style="min-width:0">
+          <div class="card-title" style="font-size:.8rem;margin-bottom:.4rem">Por mes</div>
+          <div style="overflow-x:auto"><table class="data-table">
+            <thead><tr><th>Mes</th><th class="num">Compras totales</th><th class="num">Sin OC</th><th class="num">% sin OC</th></tr></thead>
+            <tbody id="sinoc-mes-tbody"></tbody></table></div>
+        </div>
+        <div style="min-width:0">
+          <div class="card-title" style="font-size:.8rem;margin-bottom:.4rem">Por proveedor e ítem</div>
+          <div style="overflow-x:auto"><table class="data-table">
+            <thead><tr><th>Proveedor</th><th>Ítem</th><th class="num"># Entradas</th><th class="num">Meses</th><th class="num">Valor sin OC</th><th class="num">% del total sin OC</th></tr></thead>
+            <tbody id="sinoc-det-tbody"></tbody></table></div>
+        </div>
       </div>
     </div>
   </div>
