@@ -4213,29 +4213,25 @@ function preciosTotalMes(m, usarFiltros) {
   return v == null ? null : v * 1e6;
 }
 // ── Clasificación de las alzas de precio ──
-// En la ventana de "Sobrecosto por alzas de precio" cada ítem tiene un cuadro por tipo de alza (ALZAS_TIPOS; solo se
-// puede elegir uno). Con "Guardar" la tarjeta muestra una franja de color con el total de cada tipo y el total clasificado.
-// Se guarda en montolivo_alzas_clasif: { "AAAA-MM#clave del ítem": { u: urgente, t: temporada, n: nuevo precio } }.
-const ALZAS_TIPOS = [
-  { k: 't', ico: '🌦', lbl: 'Por temporada', color: '#DC2626' },
-  { k: 'u', ico: '⚡', lbl: 'Compra urgente', color: '#C2410C' },
-  { k: 'n', ico: '🏷', lbl: 'Nuevo precio', color: '#6D28D9' },
-];
+// En la ventana de "Sobrecosto por alzas de precio" cada ítem tiene un cuadro "Compra urgente"; lo que no se marca es
+// "Alza". Con "Guardar" la tarjeta muestra una franja de color con el total de cada tipo (suman el total de alzas).
+// Se guarda en montolivo_alzas_clasif: { "AAAA-MM#clave del ítem": { u: true } }. Las marcas viejas de temporada (t) o
+// nuevo precio (n) cuentan como "Alza".
+const ALZAS_URG = { color: '#DC2626', txt: '⚡ Compra urgente' }, ALZAS_NORM = { color: '#475569', txt: 'Alza' };
 let ALZAS_CLASIF = null;
 function alzasClasif() {
   if (!ALZAS_CLASIF) { try { ALZAS_CLASIF = JSON.parse(comprasStoreGet('montolivo_alzas_clasif') || '{}') || {}; } catch (e) { ALZAS_CLASIF = {}; } }
   return ALZAS_CLASIF;
 }
 // Totales del mes por tipo de alza, sobre los ítems que subieron (respeta los filtros de las filas recibidas).
-// borrador: marcas de la ventana aún sin guardar ({ clave: {u,t,n} o null }).
+// borrador: marcas de la ventana aún sin guardar ({ clave: {u} o null }).
 function alzasClasifResumen(mes, rows, borrador) {
-  const C = Object.assign({}, alzasClasif(), borrador), r = { tipos: {}, tot: 0, nTot: 0, sin: 0, nSin: 0, hay: false };
-  ALZAS_TIPOS.forEach(x => { r.tipos[x.k] = { v: 0, n: 0 }; });
+  const C = Object.assign({}, alzasClasif(), borrador), r = { urg: 0, nUrg: 0, norm: 0, nNorm: 0, hay: false };
   if (!mes || !rows || !rows.length || !rows[0].bv) return r;
   precioItemAgrupar({ rows }).filter(a => a.neto > 0).forEach(a => {
-    const c = C[mes + '#' + a.key], tp = c && ALZAS_TIPOS.find(x => c[x.k]);
-    if (tp) { r.hay = true; r.tot += a.neto; r.nTot++; r.tipos[tp.k].v += a.neto; r.tipos[tp.k].n++; }
-    else { r.sin += a.neto; r.nSin++; }
+    const c = C[mes + '#' + a.key];
+    r.hay = true;
+    if (c && c.u) { r.urg += a.neto; r.nUrg++; } else { r.norm += a.neto; r.nNorm++; }
   });
   return r;
 }
@@ -4245,20 +4241,17 @@ function alzasFranja(color, txt, v, n) {
     + `<span>${txt}<span style="display:block;font-weight:500;font-size:.88em">${n} ítem${n === 1 ? '' : 's'}</span></span><span style="font-size:1.12em;white-space:nowrap">+${fmtPesos(v)}</span></div>`;
 }
 function alzasFranjas(r) {
-  return ALZAS_TIPOS.map(x => alzasFranja(x.color, x.ico + ' ' + x.lbl, r.tipos[x.k].v, r.tipos[x.k].n)).join('')
-    + alzasFranja('#374151', 'Total clasificado', r.tot, r.nTot)
-    + (r.nSin ? `<div style="color:var(--text-muted);padding:0 .6rem">Sin clasificar: +${fmtPesos(r.sin)} (${r.nSin} ítem${r.nSin === 1 ? '' : 's'})</div>` : '');
+  return alzasFranja(ALZAS_URG.color, ALZAS_URG.txt, r.urg, r.nUrg) + alzasFranja(ALZAS_NORM.color, ALZAS_NORM.txt, r.norm, r.nNorm);
 }
 function alzasClasifHtml(mes, rows) {
   const r = alzasClasifResumen(mes, rows);
-  return '<div style="margin:.4rem 0 .2rem;padding-top:.4rem;border-top:1px dashed rgba(0,0,0,.1);font-size:.76rem;line-height:1.35;display:grid;gap:.25rem">'
-    + (r.hay ? alzasFranjas(r) : '<span style="color:var(--text-muted)">' + ALZAS_TIPOS.map(x => x.ico + ' ' + x.lbl).join(' / ') + ': sin clasificar. Abre la tarjeta, marca el tipo de cada ítem y pulsa Guardar.</span>') + '</div>';
+  return !r.hay ? '' : '<div style="margin:.4rem 0 .2rem;padding-top:.4rem;border-top:1px dashed rgba(0,0,0,.1);font-size:.76rem;line-height:1.35;display:grid;gap:.25rem">' + alzasFranjas(r) + '</div>';
 }
 // Resumen por tipo que va encima de la tabla de la ventana.
 function alzasResumenTxt(rc) {
   return '<div style="display:grid;gap:.25rem;max-width:460px">' + alzasFranjas(rc) + '</div>';
 }
-// Marcas hechas en este navegador que aún no se han publicado para todos: { clave: {u,t,n} o null si se desmarcó }.
+// Marcas hechas en este navegador que aún no se han publicado para todos: { clave: {u} o null si se desmarcó }.
 // Sirven para no perderlas cuando se descarga una publicación más nueva (comprasCargarCompartido).
 function alzasPendientes() { try { return JSON.parse(localStorage.getItem('comprasAlzasPend') || '{}') || {}; } catch (e) { return {}; } }
 let ALZAS_DET = null;       // { mes, rows, borrador } de la ventana de alzas abierta
@@ -4268,17 +4261,14 @@ function alzasBotonGuardar(txt) {
   if (b) { b.disabled = !alzasSinGuardar(); b.style.opacity = b.disabled ? '.5' : '1'; b.style.cursor = b.disabled ? 'default' : 'pointer'; }
   if (e) e.textContent = txt;
 }
-// Clic en un cuadro: solo queda una opción por ítem. Los totales de la ventana cambian de una vez; se guarda con el botón.
+// Clic en el cuadro "Compra urgente". Los totales de la ventana cambian de una vez; se guarda con el botón.
 function alzasMarcar(chk) {
   if (!ALZAS_DET) return;
   const k = chk.dataset.k, B = ALZAS_DET.borrador, ant = alzasClasif()[k] || {};
-  if (chk.checked) chk.closest('tr').querySelectorAll('input[data-k]').forEach(o => { if (o !== chk) o.checked = false; });
-  const c = {};
-  ALZAS_TIPOS.forEach(x => { c[x.k] = chk.checked && chk.dataset.t === x.k; });
-  if (ALZAS_TIPOS.every(x => c[x.k] === !!ant[x.k])) delete B[k]; else B[k] = chk.checked ? c : null;
+  if (chk.checked === !!ant.u) delete B[k]; else B[k] = chk.checked ? { u: true } : null;
   const rc = alzasClasifResumen(ALZAS_DET.mes, ALZAS_DET.rows, B);
   document.getElementById('alzas-det-res').innerHTML = alzasResumenTxt(rc);
-  ALZAS_TIPOS.forEach(x => { document.getElementById('alzas-det-' + x.k).textContent = '+' + fmtPesos(rc.tipos[x.k].v); });
+  document.getElementById('alzas-det-u').textContent = '+' + fmtPesos(rc.urg);
   alzasBotonGuardar(alzasSinGuardar() ? 'Cambios sin guardar' : '');
 }
 // Botón "Guardar": guarda las marcas, actualiza la tarjeta y, si este navegador tiene la clave, publica para todos.
@@ -4350,13 +4340,12 @@ function preciosVerDetalle(destId, tipo, mesOtro) {
   let titulo = '', nota = '', cuerpo = '';
   if (tipo === 'alza') {
     titulo = '🔺 Sobrecosto por alzas de precio · ' + mesTxt;
-    nota = 'Ítems que subieron de precio. Valor = (precio del mes − precio promedio de los 3 meses anteriores) × cantidad del mes. Marca con ✓ el tipo de alza de cada ítem (por temporada, compra urgente o nuevo precio; solo una opción) y pulsa Guardar.';
+    nota = 'Ítems que subieron de precio. Valor = (precio del mes − precio promedio de los 3 meses anteriores) × cantidad del mes. Marca con ✓ los ítems que subieron por compra urgente y pulsa Guardar; los que no se marcan quedan como alza.';
     const C = alzasClasif(), esc = v => String(v).replace(/&/g, '&amp;').replace(/"/g, '&quot;').replace(/</g, '&lt;');
-    const cel = (a, tp, lbl) => { const k = ctx.mes + '#' + a.key; return `<td style="text-align:center"><input type="checkbox" data-k="${esc(k)}" data-t="${tp}"${C[k] && C[k][tp] ? ' checked' : ''} onchange="alzasMarcar(this)" aria-label="${esc(lbl + ': ' + a.item)}" style="width:18px;height:18px;cursor:pointer;accent-color:${ALZAS_TIPOS.find(x => x.k === tp).color}"></td>`; };
+    const cel = a => { const k = ctx.mes + '#' + a.key; return `<td style="text-align:center"><input type="checkbox" data-k="${esc(k)}"${C[k] && C[k].u ? ' checked' : ''} onchange="alzasMarcar(this)" aria-label="${esc('Compra urgente: ' + a.item)}" style="width:18px;height:18px;cursor:pointer;accent-color:${ALZAS_URG.color}"></td>`; };
     const rc = alzasClasifResumen(ctx.mes, ctx.rows);
-    const ext = { th: ALZAS_TIPOS.map(x => `<th style="text-align:center;background:${x.color};color:#fff">${x.lbl}</th>`).join(''),
-      tot: ALZAS_TIPOS.map(x => `<td id="alzas-det-${x.k}" style="text-align:center;color:${x.color}">+${fmtPesos(rc.tipos[x.k].v)}</td>`).join(''),
-      td: a => ALZAS_TIPOS.map(x => cel(a, x.k, x.lbl)).join('') };
+    const ext = { th: `<th style="text-align:center;background:${ALZAS_URG.color};color:#fff">Compra urgente</th>`,
+      tot: `<td id="alzas-det-u" style="text-align:center;color:${ALZAS_URG.color}">+${fmtPesos(rc.urg)}</td>`, td: cel };
     cuerpo = `<div style="position:sticky;left:0;display:flex;flex-wrap:wrap;gap:.7rem;align-items:center;margin-bottom:.7rem">
         <button type="button" id="alzas-btn-guardar" onclick="alzasGuardar()" disabled style="padding:.5rem 1.1rem;border:0;border-radius:99px;background:var(--wine);color:#fff;font-weight:700;font-size:.82rem;opacity:.5">💾 Guardar</button>
         <span id="alzas-det-estado" role="status" style="font-size:.78rem;font-weight:700;color:var(--wine-dark)"></span>
